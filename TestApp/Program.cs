@@ -116,6 +116,10 @@ if (queueingEnabled)
 
 app.Run();
 
+// Top-level statements compile into an internal Program class. Declaring it public
+// lets TestApp.IntegrationTests start this exact app with WebApplicationFactory<Program>.
+public partial class Program;
+
 /// <param name="Subject">Use "fail" to exercise the retry and dead-letter path.</param>
 /// <param name="WorkSeconds">How long the worker should pretend to work, 1-60.</param>
 internal record QueueReportRequest(string Subject, int WorkSeconds = 5);
