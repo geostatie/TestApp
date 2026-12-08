@@ -5,10 +5,15 @@ on:
     branches: [main]
     paths:
       - 'TestApp/**'
+      - 'TestApp.IntegrationTests/**'
+      - 'global.json'
       - '.github/workflows/api.yml'
   pull_request:
     paths:
       - 'TestApp/**'
+      - 'TestApp.IntegrationTests/**'
+      - 'global.json'
+      - '.github/workflows/api.yml'
   workflow_dispatch:
 
 env:
@@ -34,6 +39,12 @@ jobs:
 
       - name: Build
         run: dotnet build TestApp/TestApp.csproj -c Release --nologo
+
+      # Starts SQL Server in Docker (the runner has Docker preinstalled) and the
+      # API in memory against it. A failure stops the job here: no image is
+      # built or pushed, and the deploy job, which needs this one, never runs.
+      - name: Integration tests
+        run: dotnet test --project TestApp.IntegrationTests -c Release
 
       # Required for the GitHub Actions build cache: the runner's default
       # buildx driver is "docker", which cannot export a cache.

@@ -82,6 +82,22 @@ dotnet ef migrations add <Name> --project TestApp --output-dir Data/Migrations
 Read the generated migration before committing it: it is the exact change that
 will run against Azure SQL on the next deployment.
 
+## Tests
+
+[`TestApp.IntegrationTests/`](TestApp.IntegrationTests/) starts a real SQL Server
+in Docker ([Testcontainers](https://dotnet.testcontainers.org/)) and the real API
+in memory against it, then calls the endpoints over HTTP. The API's startup runs
+unchanged, so the tests also prove the migrations apply to an empty database.
+
+```bash
+dotnet test --project TestApp.IntegrationTests    # requires Docker Desktop running
+```
+
+The `api` workflow runs them on every pull request and before every deployment;
+a failing test stops the image from being built. A model change without a
+migration fails every test at startup with `PendingModelChangesWarning`, the same
+error the API would hit in Azure.
+
 ## Deployment
 
 Pushing to `main` triggers [`api.yml`](.github/workflows/api.yml) or
