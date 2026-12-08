@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Azure.Identity;
 using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
 using TestApp.Clinics;
@@ -22,16 +23,16 @@ builder.Services.AddDbContext<ClinicDb>(options => options.UseSqlServer(
     // database resumes. Those errors are transient, so retry them with backoff.
     sql => sql.EnableRetryOnFailure()));
 
-// Optional on purpose: without a connection string the API still starts and serves
+// Optional on purpose: without Service Bus settings the API still starts and serves
 // everything else, it just does not expose the queueing endpoint. A missing value
 // should degrade one feature, not crash the app.
-var serviceBusConnection = builder.Configuration["ServiceBus:ConnectionString"];
 var reportQueueName = builder.Configuration["ServiceBus:QueueName"] ?? "reports";
-var queueingEnabled = !string.IsNullOrWhiteSpace(serviceBusConnection);
+var serviceBusClient = CreateServiceBusClient(builder.Configuration);
+var queueingEnabled = serviceBusClient is not null;
 
-if (queueingEnabled)
+if (serviceBusClient is not null)
 {
-    builder.Services.AddSingleton(new ServiceBusClient(serviceBusConnection));
+    builder.Services.AddSingleton(serviceBusClient);
     builder.Services.AddSingleton(sp =>
         sp.GetRequiredService<ServiceBusClient>().CreateSender(reportQueueName));
 }
@@ -115,6 +116,23 @@ if (queueingEnabled)
 }
 
 app.Run();
+
+// Two ways to reach Service Bus. In Azure: the namespace name plus the app's managed
+// identity, so no key exists to leak. Locally: the emulator's connection string,
+// because the emulator does not support Entra ID. The namespace wins when both are set.
+static ServiceBusClient? CreateServiceBusClient(IConfiguration config)
+{
+    var fullyQualifiedNamespace = config["ServiceBus:FullyQualifiedNamespace"];
+    if (!string.IsNullOrWhiteSpace(fullyQualifiedNamespace))
+    {
+        // DefaultAzureCredential finds the managed identity in Container Apps (the
+        // user-assigned one named by AZURE_CLIENT_ID), and your az login locally.
+        return new ServiceBusClient(fullyQualifiedNamespace, new DefaultAzureCredential());
+    }
+
+    var connectionString = config["ServiceBus:ConnectionString"];
+    return string.IsNullOrWhiteSpace(connectionString) ? null : new ServiceBusClient(connectionString);
+}
 
 // Top-level statements compile into an internal Program class. Declaring it public
 // lets TestApp.IntegrationTests start this exact app with WebApplicationFactory<Program>.
