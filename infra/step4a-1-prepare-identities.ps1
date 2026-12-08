@@ -22,8 +22,10 @@ $sbNamespace = 'testapp-sb-9633'
 $sqlServer = 'testapp-sql-pc59f'
 
 function Invoke-Az {
-    # az writes warnings to stderr; Windows PowerShell 5.1 would treat them as
-    # errors under 'Stop'. Judge success by the exit code instead.
+    # az writes warnings to stderr, and Windows PowerShell 5.1 turns any stderr
+    # line from a native command into a terminating error under 'Stop', even
+    # with 2>$null. Relax it for this call and judge success by the exit code.
+    $ErrorActionPreference = 'Continue'
     $output = & az @args 2>$null
     if ($LASTEXITCODE -ne 0) { throw "az $($args -join ' ') failed with exit code $LASTEXITCODE" }
     $output
@@ -52,8 +54,10 @@ $grants = @(
     @{ who = $worker.principalId; role = 'Azure Service Bus Data Owner' }
 )
 foreach ($g in $grants) {
-    $existing = Invoke-Az role assignment list --assignee $g.who --role $g.role --scope $queueId --query 'length(@)' -o tsv
-    if ($existing -eq '0') {
+    # No JMESPath functions here: az is az.cmd, and cmd.exe mangles the
+    # parentheses in a query like length(@). Count in PowerShell instead.
+    $existing = @(Invoke-Az role assignment list --assignee $g.who --role $g.role --scope $queueId --query '[].id' -o tsv)
+    if ($existing.Count -eq 0) {
         Invoke-Az role assignment create --assignee-object-id $g.who --assignee-principal-type ServicePrincipal --role $g.role --scope $queueId -o none
     }
     Write-Host "   $($g.role)"
